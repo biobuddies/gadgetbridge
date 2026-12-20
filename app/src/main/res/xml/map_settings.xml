@@ -64,6 +64,13 @@
             android:key="maps_folder"
             android:title="@string/folder" />
 
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:icon="@drawable/ic_map"
+            android:key="maps_use_vtm"
+            android:summary="@string/maps_use_vtm_summary"
+            android:title="@string/maps_use_vtm_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

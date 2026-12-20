@@ -313,6 +313,16 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        mapsManager?.onResume()
+    }
+
+    override fun onPause() {
+        mapsManager?.onPause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(receiver)
         mapsManager?.onDestroy()

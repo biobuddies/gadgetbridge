@@ -177,6 +177,7 @@ class GarminSendWaypointActivity : AbstractGBActivity() {
 
     override fun onResume() {
         super.onResume()
+        mapController.mapsManager.onResume()
         if (!mapValid) {
             mapController.mapsManager.reload()
             updateMissingMapsWarning()
@@ -187,6 +188,7 @@ class GarminSendWaypointActivity : AbstractGBActivity() {
 
     override fun onPause() {
         mapController.stopLocationUpdates()
+        mapController.mapsManager.onPause()
         super.onPause()
     }
 

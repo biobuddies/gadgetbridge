@@ -134,6 +134,8 @@ mapsforge-map = { group = "com.github.mapsforge.mapsforge", name = "mapsforge-ma
 mapsforge-map-android = { group = "com.github.mapsforge.mapsforge", name = "mapsforge-map-android", version.ref = "mapsforge" }
 mapsforge-map-reader = { group = "com.github.mapsforge.mapsforge", name = "mapsforge-map-reader", version.ref = "mapsforge" }
 mapsforge-themes = { group = "com.github.mapsforge.mapsforge", name = "mapsforge-themes", version.ref = "mapsforge" }
+vtm = { group = "com.github.mapsforge.vtm", name = "vtm", version.ref = "mapsforge" }
+vtm-android = { group = "com.github.mapsforge.vtm", name = "vtm-android", version.ref = "mapsforge" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 mockito = { group = "org.mockito", name = "mockito-core", version.ref = "mockito" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
@@ -159,6 +161,10 @@ androidx-camera = [
     "androidx-camera-core",
     "androidx-camera-lifecycle",
     "androidx-camera-view",
+]
+vtm = [
+    "vtm",
+    "vtm-android",
 ]
 mapsforge = [
     "mapsforge-core",

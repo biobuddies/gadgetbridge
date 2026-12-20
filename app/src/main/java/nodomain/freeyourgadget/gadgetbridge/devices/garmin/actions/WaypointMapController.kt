@@ -17,18 +17,11 @@ import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.Surface
-import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
-import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.util.maps.GBMapView
 import nodomain.freeyourgadget.gadgetbridge.util.maps.MapsManager
 import nodomain.freeyourgadget.gadgetbridge.webview.CurrentPosition
-import org.mapsforge.core.graphics.Style
 import org.mapsforge.core.model.LatLong
-import org.mapsforge.map.android.graphics.AndroidGraphicFactory
-import org.mapsforge.map.android.view.MapView
-import org.mapsforge.map.layer.overlay.Circle
-import org.mapsforge.map.layer.overlay.FixedPixelCircle
-import org.mapsforge.map.layer.overlay.Marker
 import org.slf4j.LoggerFactory
 import kotlin.math.abs
 
@@ -38,7 +31,7 @@ import kotlin.math.abs
  */
 class WaypointMapController(
     private val context: Context,
-    private val mapView: MapView,
+    private val mapView: GBMapView,
     private val onPointSelected: ((LatLong) -> Unit)?,
 ) : LocationListener {
     val mapsManager = MapsManager(context, mapView)
@@ -46,15 +39,12 @@ class WaypointMapController(
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager?
     private val rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
 
-    private val accuracyCircle: Circle
-    private val headingCone: HeadingLayer
-    private val locationDot: FixedPixelCircle
-    private val marker: Marker
+    private val layers: WaypointMapLayers
 
     var currentLocation: Location? = null
         private set
-    val waypoint: LatLong?
-        get() = if (marker.isVisible) marker.latLong else null
+    var waypoint: LatLong? = null
+        private set
     private var receivingUpdates = false
     private var positioned = false
 
@@ -84,53 +74,14 @@ class WaypointMapController(
     })
 
     init {
-        mapView.setBuiltInZoomControls(false)
-        // Avoid OOM by zooming too far
-        mapView.setZoomLevelMin(MIN_ZOOM)
         // loadMaps creates the AndroidGraphicFactory instance, so it must run before the layers are created
         mapsManager.loadMaps()
 
-        val factory = AndroidGraphicFactory.INSTANCE
-        val density = context.resources.displayMetrics.density
-
-        val accuracyFill = factory.createPaint().apply {
-            color = LOCATION_COLOR and 0x00FFFFFF or 0x30000000
-            setStyle(Style.FILL)
+        layers = if (mapView.isVtm) {
+            VtmWaypointLayers(context, mapView.vtmView!!, LOCATION_COLOR, MIN_ZOOM)
+        } else {
+            MapsforgeWaypointLayers(context, mapView.mapsforgeView!!, LOCATION_COLOR, MIN_ZOOM)
         }
-        val accuracyStroke = factory.createPaint().apply {
-            color = LOCATION_COLOR and 0x00FFFFFF or 0x80000000.toInt()
-            strokeWidth = density
-            setStyle(Style.STROKE)
-        }
-        accuracyCircle = Circle(ORIGIN, 0f, accuracyFill, accuracyStroke).apply { isVisible = false }
-
-        val dotFill = factory.createPaint().apply {
-            color = LOCATION_COLOR
-            setStyle(Style.FILL)
-        }
-        val dotStroke = factory.createPaint().apply {
-            color = 0xFFFFFFFF.toInt()
-            strokeWidth = 2 * density
-            setStyle(Style.STROKE)
-        }
-        // The layer multiplies the radius by the display scale factor
-        locationDot = FixedPixelCircle(ORIGIN, DOT_RADIUS, dotFill, dotStroke).apply { isVisible = false }
-
-        val headingFill = factory.createPaint().apply {
-            color = LOCATION_COLOR and 0x00FFFFFF or 0x50000000
-            setStyle(Style.FILL)
-        }
-        headingCone = HeadingLayer(headingFill).apply { isVisible = false }
-
-        val drawable = AppCompatResources.getDrawable(context, R.drawable.waypoint_marker)!!
-        val bitmap = AndroidGraphicFactory.convertToBitmap(drawable)
-        // Moves the tip of the pin, to the position
-        marker = Marker(ORIGIN, bitmap, 0, -bitmap.height * 5 / 12).apply { isVisible = false }
-
-        mapView.addLayer(accuracyCircle)
-        mapView.addLayer(headingCone)
-        mapView.addLayer(locationDot)
-        mapView.addLayer(marker)
 
         if (onPointSelected != null) {
             mapView.setOnTouchListener { _, event -> onTouch(event, onPointSelected) }
@@ -151,8 +102,9 @@ class WaypointMapController(
         mapView.post {
             val location = currentLocation?.let { LatLong(it.latitude, it.longitude) } ?: preferencesLocation()
             val bounds = mapsManager.mapBounds
+            val waypoint = waypoint
             when {
-                marker.isVisible -> mapsManager.setCenter(marker.latLong, DETAIL_ZOOM)
+                waypoint != null -> mapsManager.setCenter(waypoint, DETAIL_ZOOM)
                 location != null -> mapsManager.setCenter(location, DETAIL_ZOOM)
                 bounds != null -> mapsManager.setBoundingBox(bounds)
                 else -> mapsManager.setCenter(ORIGIN, MIN_ZOOM)
@@ -170,13 +122,13 @@ class WaypointMapController(
             return
         }
         if (waypoint == null) {
-            marker.isVisible = false
-            marker.requestRedraw()
+            this.waypoint = null
+            layers.hideMarker()
             return
         }
         showMarker(waypoint)
-        if (positioned && mapView.width > 0 && !mapView.boundingBox.contains(waypoint)) {
-            mapView.setCenter(waypoint)
+        if (positioned && mapView.width > 0 && !layers.isOnScreen(waypoint)) {
+            layers.moveTo(waypoint)
         }
     }
 
@@ -216,7 +168,7 @@ class WaypointMapController(
         locationManager?.removeUpdates(this)
         sensorManager?.unregisterListener(headingListener)
         heading = null
-        headingCone.isVisible = false
+        layers.setHeading(null)
         receivingUpdates = false
     }
 
@@ -239,20 +191,16 @@ class WaypointMapController(
         LOG.debug("Location from {}, accuracy {}m", location.provider, location.accuracy)
         currentLocation = location
 
-        val latLong = LatLong(location.latitude, location.longitude)
-        accuracyCircle.setLatLong(latLong)
-        accuracyCircle.radius = location.accuracy
-        accuracyCircle.isVisible = location.hasAccuracy()
-        locationDot.setLatLong(latLong)
-        locationDot.isVisible = true
+        layers.setLocation(
+            LatLong(location.latitude, location.longitude),
+            if (location.hasAccuracy()) location.accuracy else null
+        )
         declination = GeomagneticField(
             location.latitude.toFloat(),
             location.longitude.toFloat(),
             location.altitude.toFloat(),
             location.time
         ).declination
-        heading?.let { headingCone.update(latLong, it) }
-        accuracyCircle.requestRedraw()
     }
 
     private fun onRotationChanged(event: SensorEvent) {
@@ -280,11 +228,7 @@ class WaypointMapController(
             (previous + delta * HEADING_SMOOTHING + 360) % 360
         }
         heading = next
-
-        val location = currentLocation ?: return
-        headingCone.update(LatLong(location.latitude, location.longitude), next)
-        headingCone.isVisible = true
-        headingCone.requestRedraw()
+        layers.setHeading(next)
     }
 
     override fun onProviderEnabled(provider: String) {
@@ -303,7 +247,7 @@ class WaypointMapController(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 moveMarker(event)
                 dragging = false
-                onPointSelected(marker.latLong)
+                waypoint?.let { onPointSelected(it) }
             }
         }
         return true
@@ -312,16 +256,10 @@ class WaypointMapController(
     private fun startDrag(event: MotionEvent) {
         dragOffsetX = 0.0
         dragOffsetY = 0.0
-        if (marker.isVisible) {
-            val markerPoint = mapView.mapViewProjection.toPixels(marker.latLong)
-            val bitmap = marker.bitmap
-            if (markerPoint != null
-                && abs(event.x - markerPoint.x) <= bitmap.width / 2.0
-                && event.y <= markerPoint.y
-                && event.y >= markerPoint.y - bitmap.height
-            ) {
-                dragOffsetX = markerPoint.x - event.x
-                dragOffsetY = markerPoint.y - event.y
+        waypoint?.let { current ->
+            layers.markerTouchOffset(current, event.x, event.y)?.let { (offsetX, offsetY) ->
+                dragOffsetX = offsetX
+                dragOffsetY = offsetY
             }
         }
         dragging = true
@@ -330,25 +268,20 @@ class WaypointMapController(
         // The map view received the down event, so it must stop the scroll and zoom gestures
         val cancel = MotionEvent.obtain(event)
         cancel.action = MotionEvent.ACTION_CANCEL
-        mapView.onTouchEvent(cancel)
+        mapView.mapView.onTouchEvent(cancel)
         cancel.recycle()
 
         moveMarker(event)
     }
 
     private fun moveMarker(event: MotionEvent) {
-        val latLong = try {
-            mapView.mapViewProjection.fromPixels(event.x + dragOffsetX, event.y + dragOffsetY)
-        } catch (_: IllegalArgumentException) {
-            null
-        } ?: return
+        val latLong = layers.fromScreen(event.x + dragOffsetX, event.y + dragOffsetY) ?: return
         showMarker(latLong)
     }
 
     private fun showMarker(latLong: LatLong) {
-        marker.latLong = latLong
-        marker.isVisible = true
-        marker.requestRedraw()
+        waypoint = latLong
+        layers.showMarker(latLong)
     }
 
     private fun preferencesLocation(): LatLong? {
@@ -370,7 +303,6 @@ class WaypointMapController(
         private const val UPDATE_INTERVAL_MS = 2000L
         private const val UPDATE_DISTANCE_M = 5f
         private const val STALE_MS = 10_000L
-        private const val DOT_RADIUS = 6f
         private const val MIN_HEADING_CHANGE = 1f
         private const val HEADING_SMOOTHING = 0.3f
 

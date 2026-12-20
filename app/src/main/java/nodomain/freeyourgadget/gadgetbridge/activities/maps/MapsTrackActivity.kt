@@ -133,10 +133,20 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
 
     override fun onResume() {
         super.onResume()
+        if (binding.mapView.isOutdated) {
+            recreate()
+            return
+        }
+        mapsManager.onResume()
         if (!mapValid) {
             mapsManager.reload()
             mapValid = true
         }
+    }
+
+    override fun onPause() {
+        mapsManager.onPause()
+        super.onPause()
     }
 
     override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {

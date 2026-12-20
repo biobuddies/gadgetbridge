@@ -108,6 +108,7 @@ class WorkoutGpsFragment : Fragment() {
         super.onResume()
         // Expensive setup happens only when the page becomes visible to the user.
         ensureMapInitialized()
+        mapsManager?.onResume()
 
         if (!mapValid) {
             mapsManager?.reload()
@@ -116,6 +117,11 @@ class WorkoutGpsFragment : Fragment() {
 
         loadTrackDataIfReady()
         drawPendingTrackIfReady()
+    }
+
+    override fun onPause() {
+        mapsManager?.onPause()
+        super.onPause()
     }
 
     override fun onDestroyView() {

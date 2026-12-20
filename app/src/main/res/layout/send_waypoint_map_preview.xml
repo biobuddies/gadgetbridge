@@ -4,7 +4,7 @@
     android:layout_height="200dp"
     android:layout_marginBottom="@dimen/activity_vertical_margin">
 
-    <org.mapsforge.map.android.view.MapView
+    <nodomain.freeyourgadget.gadgetbridge.util.maps.GBMapView
         android:id="@+id/mapView"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />

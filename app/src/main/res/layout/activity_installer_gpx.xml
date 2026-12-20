@@ -61,12 +61,11 @@
             android:indeterminate="true"
             android:visibility="gone" />
 
-        <org.mapsforge.map.android.view.MapView
+        <nodomain.freeyourgadget.gadgetbridge.util.maps.GBMapView
             android:id="@+id/gpx_map_view"
             android:layout_width="match_parent"
             android:layout_height="300dp"
             android:layout_below="@+id/installProgressBar"
-            android:orientation="vertical"
             android:paddingTop="8dp" />
 
         <com.google.android.material.textfield.TextInputLayout

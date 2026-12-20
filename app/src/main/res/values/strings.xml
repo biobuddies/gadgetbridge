@@ -5892,6 +5892,8 @@ The result is the average of all the measurements.</string>
     <string name="maps_settings">Maps settings</string>
     <string name="maps_download_title">Download Maps</string>
     <string name="maps_download_summary">Tap here to download map files. They will be saved in the folder selected in the preference below.</string>
+    <string name="maps_use_vtm_title">Draw maps with OpenGL (VTM)</string>
+    <string name="maps_use_vtm_summary">Experimental. Uses the VTM renderer, with smooth zoom and rotation.</string>
     <string name="maps_track_color_title">Track color</string>
     <string name="maps_files">Map files</string>
     <string name="maps_folder_empty">No files found in the selected folder</string>

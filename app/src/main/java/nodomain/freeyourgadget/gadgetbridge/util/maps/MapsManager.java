@@ -1,4 +1,4 @@
-/*  Copyright (C) 2024-2025 José Rebelo
+/*  Copyright (C) 2024-2026 José Rebelo, Daniele Gobbetti
 
     This file is part of Gadgetbridge.
 
@@ -20,22 +20,9 @@ import android.content.Context;
 
 import androidx.annotation.Nullable;
 
-import com.google.android.material.color.MaterialColors;
-
-import org.mapsforge.core.graphics.Paint;
-import org.mapsforge.core.graphics.Style;
 import org.mapsforge.core.model.BoundingBox;
-import org.mapsforge.core.model.Dimension;
 import org.mapsforge.core.model.LatLong;
 import org.mapsforge.core.util.LatLongUtils;
-import org.mapsforge.map.android.graphics.AndroidGraphicFactory;
-import org.mapsforge.map.android.util.AndroidUtil;
-import org.mapsforge.map.android.view.MapView;
-import org.mapsforge.map.layer.cache.TileCache;
-import org.mapsforge.map.layer.overlay.Polyline;
-import org.mapsforge.map.layer.renderer.TileRendererLayer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -44,9 +31,14 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.model.GPSCoordinate;
 import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
 
+/**
+ * Shows the offline maps, and optionally a track, in a {@link GBMapView}. The map is drawn by
+ * mapsforge, or by VTM (OpenGL) when {@link #PREF_USE_VTM} is enabled.
+ * <p>
+ * The owner must forward {@link #onResume()}, {@link #onPause()} and {@link #onDestroy()}: the
+ * VTM map view is a GLSurfaceView.
+ */
 public final class MapsManager {
-    private static final Logger LOG = LoggerFactory.getLogger(MapsManager.class);
-
     public static final String PREF_MAPS_FOLDER = "maps_folder";
     public static final String PREF_TRACK_COLOR = "maps_track_color";
     public static final String PREF_MAP_THEME = "maps_theme";
@@ -57,87 +49,50 @@ public final class MapsManager {
     public static final String PREF_MAP_THEME_CUSTOM_URI = "maps_theme_custom_uri";
     /** Content URI of the user-picked render theme, used in dark mode when the dark theme is custom. */
     public static final String PREF_MAP_THEME_DARK_CUSTOM_URI = "maps_theme_dark_custom_uri";
+    /** Draw the maps with VTM (OpenGL) instead of mapsforge. Disabled by default. */
+    public static final String PREF_USE_VTM = "maps_use_vtm";
 
-    private final Context mContext;
-    private final MapView mapView;
-    private final MapDataLoader mapDataLoader;
-    private Polyline polyline;
+    static final float TRACK_WIDTH = 8f;
 
-    private TileRendererLayer tileRendererLayer;
-    private boolean tileRenderedAdded;
+    private final GBMapView mapView;
+    private final MapBackend backend;
 
-    private boolean isMapLoaded = false;
-
-    public MapsManager(final Context context, final MapView mapView) {
-        this.mContext = context;
+    public MapsManager(final Context context, final GBMapView mapView) {
         this.mapView = mapView;
-        this.mapDataLoader = new MapDataLoader(context);
+        if (mapView.isVtm()) {
+            this.backend = new VtmMapBackend(context, mapView.getVtmView());
+        } else {
+            this.backend = new MapsforgeMapBackend(context, mapView.getMapsforgeView());
+        }
+    }
+
+    /**
+     * Whether the maps are drawn by VTM. Read when a {@link GBMapView} is created, so a change
+     * applies to the maps opened afterwards.
+     */
+    public static boolean isVtmEnabled() {
+        return GBApplication.getPrefs().getBoolean(PREF_USE_VTM, false);
     }
 
     public void loadMaps() {
-        if (tileRendererLayer != null) {
-            mapView.getLayerManager().getLayers().remove(tileRendererLayer);
-            tileRendererLayer.onDestroy();
-            tileRendererLayer.getTileCache().purge();
-            tileRendererLayer = null;
-        }
-
-        mapView.getModel().displayModel.setBackgroundColor(MaterialColors.getColor(mapView, android.R.attr.colorBackground));
-
-        isMapLoaded = false;
-
-        AndroidGraphicFactory.createInstance(GBApplication.app());
-
-        final MapLoadResult loadResult = mapDataLoader.loadMultiMapDataStore();
-        isMapLoaded = loadResult.getAnyLoaded();
-
-        final TileCache tileCache = AndroidUtil.createTileCache(
-                mContext,
-                "mapcache",
-                mapView.getModel().displayModel.getTileSize(),
-                1f,
-                mapView.getModel().frameBufferModel.getOverdrawFactor()
-        );
-
-        tileRendererLayer = new TileRendererLayer(
-                tileCache,
-                loadResult.getDataStore(),
-                mapView.getModel().mapViewPosition,
-                true,
-                false,
-                false,
-                AndroidGraphicFactory.INSTANCE
-        );
-
-        tileRendererLayer.setXmlRenderTheme(mapDataLoader.resolveTheme());
-        // Do not add the tile renderer layer before setting the bounding box in setTrack,
-        // otherwise we load the entire map to memory and might crash with OOM
-        if (tileRenderedAdded) {
-            mapView.getLayerManager().getLayers().add(0, tileRendererLayer);
-        }
+        backend.loadMaps();
     }
 
     public boolean isMapLoaded() {
-        return isMapLoaded;
+        return backend.isMapLoaded();
+    }
+
+    public void onResume() {
+        mapView.onResume();
+    }
+
+    public void onPause() {
+        mapView.onPause();
     }
 
     public void onDestroy() {
-        if (polyline != null) {
-            mapView.getLayerManager().getLayers().remove(polyline);
-            polyline.onDestroy();
-            polyline = null;
-        }
-
-        if (tileRendererLayer != null) {
-            if (tileRenderedAdded) {
-                mapView.getLayerManager().getLayers().remove(tileRendererLayer);
-            }
-            tileRendererLayer.onDestroy();
-            tileRendererLayer.getTileCache().purge();
-            tileRendererLayer = null;
-        }
-
-        isMapLoaded = false;
+        backend.onDestroy();
+        mapView.onDestroy();
     }
 
     private BoundingBox minimalBoundingBox(double minLat, double minLon, double maxLat, double maxLon) {
@@ -172,17 +127,7 @@ public final class MapsManager {
                 .map(p -> new LatLong(p.getLatitude(), p.getLongitude()))
                 .collect(Collectors.toList());
 
-        if (polyline == null) {
-            final Paint paint = AndroidGraphicFactory.INSTANCE.createPaint();
-            final int trackColor = mapDataLoader.resolveTrackColor();
-            paint.setColor(trackColor);
-            paint.setStrokeWidth(8);
-            paint.setStyle(Style.STROKE);
-
-            polyline = new Polyline(paint, AndroidGraphicFactory.INSTANCE);
-            mapView.addLayer(polyline);
-        }
-        polyline.setPoints(points);
+        backend.setTrackPoints(points);
 
         setBoundingBox(minimalBoundingBox(minLat, minLon, maxLat, maxLon));
     }
@@ -191,26 +136,14 @@ public final class MapsManager {
      * Moves the view to fit the bounding box.
      */
     public void setBoundingBox(final BoundingBox boundingBox) {
-        mapView.setCenter(boundingBox.getCenterPoint());
-
-        final byte zoom = LatLongUtils.zoomForBounds(
-                new Dimension(mapView.getWidth(), mapView.getHeight()),
-                boundingBox,
-                mapView.getModel().displayModel.getTileSize()
-        );
-        mapView.setZoomLevel(zoom);
-
-        addTileRendererLayer();
+        backend.setBoundingBox(boundingBox);
     }
 
     /**
      * Moves the view to the center at the zoom level.
      */
     public void setCenter(final LatLong center, final byte zoom) {
-        mapView.setCenter(center);
-        mapView.setZoomLevel(zoom);
-
-        addTileRendererLayer();
+        backend.setCenter(center, zoom);
     }
 
     /**
@@ -218,26 +151,10 @@ public final class MapsManager {
      */
     @Nullable
     public BoundingBox getMapBounds() {
-        if (!isMapLoaded || tileRendererLayer == null) {
-            return null;
-        }
-        return tileRendererLayer.getMapDataStore().boundingBox();
-    }
-
-    private void addTileRendererLayer() {
-        if (!tileRenderedAdded) {
-            mapView.getLayerManager().getLayers().add(0, tileRendererLayer);
-            tileRenderedAdded = true;
-        }
+        return backend.getMapBounds();
     }
 
     public void reload() {
-        if (polyline != null) {
-            final int trackColor = mapDataLoader.resolveTrackColor();
-            polyline.getPaintStroke().setColor(trackColor);
-            polyline.requestRedraw();
-        }
-
-        loadMaps();
+        backend.reload();
     }
 }

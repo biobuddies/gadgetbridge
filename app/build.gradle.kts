@@ -309,6 +309,11 @@ dependencies {
     implementation(libs.msgpack)
     implementation(libs.searchpreference)
     implementation(libs.bundles.mapsforge)
+    // VTM: optional OpenGL renderer for the on-screen maps (Maps settings)
+    implementation(libs.bundles.vtm)
+    listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").forEach { abi ->
+        runtimeOnly(variantOf(libs.vtm.android) { classifier("natives-$abi") })
+    }
     implementation(libs.androidsvg)
     implementation(libs.jsoup)
     implementation(libs.kaitai.struct.runtime)
