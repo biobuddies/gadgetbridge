@@ -51,6 +51,10 @@ public final class MapsManager {
     public static final String PREF_MAP_THEME_DARK_CUSTOM_URI = "maps_theme_dark_custom_uri";
     /** Draw the maps with VTM (OpenGL) instead of mapsforge. Disabled by default. */
     public static final String PREF_USE_VTM = "maps_use_vtm";
+    /** Minimum distance on screen between the icons of the VTM maps, in dp. 0 shows all the icons. */
+    public static final String PREF_VTM_ICON_DISTANCE = "maps_vtm_icon_distance";
+    public static final int VTM_ICON_DISTANCE_DEFAULT = 64;
+    public static final int VTM_ICON_DISTANCE_MAX = 500;
 
     static final float TRACK_WIDTH = 8f;
 

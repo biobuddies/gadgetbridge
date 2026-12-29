@@ -71,6 +71,15 @@
             android:summary="@string/maps_use_vtm_summary"
             android:title="@string/maps_use_vtm_title" />
 
+        <EditTextPreference
+            android:defaultValue="64"
+            android:dependency="maps_use_vtm"
+            android:dialogMessage="@string/maps_vtm_icon_distance_message"
+            android:icon="@drawable/ic_straighten"
+            android:key="maps_vtm_icon_distance"
+            android:title="@string/maps_vtm_icon_distance_title"
+            app:useSimpleSummaryProvider="true" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

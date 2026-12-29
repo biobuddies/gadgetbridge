@@ -34,6 +34,7 @@ final class VtmMapBackend implements MapBackend {
     private final VtmMapDataLoader mapDataLoader;
 
     private VectorTileLayer tileLayer;
+    private VtmIconSpacingHook iconSpacingHook;
     private MultiMapFileTileSource tileSource;
     private PathLayer pathLayer;
 
@@ -59,8 +60,10 @@ final class VtmMapBackend implements MapBackend {
             tileLayer = map.setBaseMap(tileSource);
             // Keep buildings and labels right above the base map, below any overlay
             map.layers().add(2, new BuildingLayer(map, tileLayer));
-            map.layers().add(3, new LabelLayer(map, tileLayer));
+            iconSpacingHook = new VtmIconSpacingHook(mapDataLoader.resolveIconDistance());
+            map.layers().add(3, new LabelLayer(map, tileLayer, iconSpacingHook));
         } else {
+            iconSpacingHook.reset(mapDataLoader.resolveIconDistance());
             // setTileSource closes the previous source
             tileLayer.setTileSource(tileSource);
         }
@@ -87,6 +90,7 @@ final class VtmMapBackend implements MapBackend {
             tileSource = null;
         }
         tileLayer = null;
+        iconSpacingHook = null;
         pathLayer = null;
         isMapLoaded = false;
     }

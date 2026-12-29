@@ -117,6 +117,13 @@ public class MapsSettingsFragment extends AbstractPreferenceFragment {
             broadcastPreferenceChange(MapsManager.PREF_TRACK_COLOR);
             return true;
         });
+
+        setNumericInputTypeWithRangeFor(MapsManager.PREF_VTM_ICON_DISTANCE, 0, MapsManager.VTM_ICON_DISTANCE_MAX, false);
+        final Preference prefIconDistance = Objects.requireNonNull(findPreference(MapsManager.PREF_VTM_ICON_DISTANCE));
+        prefIconDistance.setOnPreferenceChangeListener((preference, newValue) -> {
+            broadcastPreferenceChange(MapsManager.PREF_VTM_ICON_DISTANCE);
+            return true;
+        });
     }
 
     private void setupTheme(final SharedPreferences prefs,

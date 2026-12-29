@@ -68,6 +68,11 @@ class VtmMapDataLoader(private val context: Context) {
 
     fun resolveTrackColor(): Int = mapDataLoader.resolveTrackColor()
 
+    /** Minimum distance between the icons, in dp. */
+    fun resolveIconDistance(): Int = GBApplication.getPrefs()
+        .getInt(MapsManager.PREF_VTM_ICON_DISTANCE, MapsManager.VTM_ICON_DISTANCE_DEFAULT)
+        .coerceIn(0, MapsManager.VTM_ICON_DISTANCE_MAX)
+
     /**
      * Exposes a mapsforge [XmlRenderTheme] (bundled or from a zip file) to VTM. Both libraries
      * describe themes with the same methods, only in different packages.
