@@ -116,9 +116,9 @@ internal class MapsforgeWaypointLayers(
     override fun markerTouchOffset(marker: LatLong, x: Float, y: Float): Pair<Double, Double>? {
         val markerPoint = mapView.mapViewProjection.toPixels(marker) ?: return null
         val bitmap = this.marker.bitmap
+        val centerY = markerPoint.y + this.marker.verticalOffset
         if (abs(x - markerPoint.x) <= bitmap.width / 2.0
-            && y <= markerPoint.y
-            && y >= markerPoint.y - bitmap.height
+            && abs(y - centerY) <= bitmap.height / 2.0
         ) {
             return Pair(markerPoint.x - x, markerPoint.y - y)
         }
